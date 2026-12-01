@@ -14,8 +14,20 @@ Menu/desktop shortcuts, uninstaller, WebView2 handling, and a `.netscope-inno`
 marker. `netscope install`/`uninstall` still manage portable installs and refuse
 installer-managed copies. CI covers tests on Python 3.11/3.14, 80% coverage,
 Playwright browser smoke + screenshots, frozen exe smoke, and an Inno
-install/uninstall smoke. Latest local suite: 452 passed, 2 skipped plus the same
-3 known environment-only failures (2026-11-25); coverage 83.15%. ruff/mypy are
+install/uninstall smoke. Latest local suite: 454 passed, 2 skipped plus the same
+3 known environment-only failures (2026-12-02); coverage 83.15%.
+
+**Refresh-devices scanning state (2026-12-02):** `/api/devices` answers `202
+pending` immediately while discovery runs in the background, so
+`refreshDevices()` used to clear the busy state on that first response and the
+button flipped back to "Refresh devices" (then flickered on each 6s retry)
+until the scan finished. `web/static/js/dashboard.js` now keeps
+`setRefreshDevicesBusy(true)` in the pending branch, so the button stays
+disabled and labelled "Scanning..." until a retry returns a result or error;
+`setRefreshDevicesBusy()` also sets `aria-busy`. Added
+`test_refresh_devices_stays_in_scanning_state_while_pending`; web-design tests
+26 passed, `node --check` clean, full suite 454 passed, 2 skipped plus the same
+3 known environment-only failures. ruff/mypy are
 configured but not installed in this venv.
 Manual validation (Windows 10
 VM checklist, window/UAC/installer cases, and human screenshot review) is

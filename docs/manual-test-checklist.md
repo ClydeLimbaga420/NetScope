@@ -14,7 +14,7 @@ the VM is wired/Wi-Fi, and the results for each row.
 - [x] `NetScope.exe --help` lists every command and the exit codes.
 - [x] `NetScope.exe diagnose --json` emits one valid JSON document; the exit
       code matches the overall status.
-- [ ] `NetScope.exe info`, `ping 1.1.1.1`, `dns example.com`, `arp`, `routes`,
+- [x] `NetScope.exe info`, `ping 1.1.1.1`, `dns example.com`, `arp`, `routes`,
       `ports 1.1.1.1 443`, and `mtu 1.1.1.1` all return sensible output.
 - [ ] `python scripts\frozen_smoke.py --exe dist\NetScope.exe` passes.
 - [ ] `NETSCOPE_EXE=dist\NetScope.exe pytest tests\test_frozen.py` passes.
@@ -35,7 +35,7 @@ the VM is wired/Wi-Fi, and the results for each row.
 - [ ] `netscope gui --browser` opens Edge/Chrome instead of the app window.
 - [ ] Temporarily rename the WebView2 runtime or force pywebview to fail; the
       app logs `webview_unavailable` and opens the browser UI.
-- [ ] `netscope gui --no-browser --port 8765` prints a `/__boot__` URL and
+- [x] `netscope gui --no-browser --port 8765` prints a `/__boot__` URL and
       serves the UI at `http://127.0.0.1:8765/`.
 - [ ] Close the app window; the shared server stops and no NetScope process is
       left running. Relaunch to get a fresh window.

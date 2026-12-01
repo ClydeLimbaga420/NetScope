@@ -1074,6 +1074,7 @@ function setRefreshDevicesBusy(busy) {
     }
 
     refreshButton.disabled = busy;
+    refreshButton.setAttribute("aria-busy", busy ? "true" : "false");
 
     const label = refreshButton.querySelector(".btn-label");
 
@@ -1138,7 +1139,9 @@ async function refreshDevices({ retry = true, silent = false, force = false } = 
             updateDeviceCount(null);
             applyDeviceScrollHeight();
             alignPendingSection();
-            setRefreshDevicesBusy(false);
+            // The scan runs in the background, so keep the button in its
+            // "Scanning..." state until the retry below receives a result.
+            setRefreshDevicesBusy(true);
             scheduleDeviceNameRetry();
             return;
         }

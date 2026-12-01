@@ -171,6 +171,20 @@ def test_packet_loss_pending_state_retries_quickly():
     assert "packetLossWaiting" in section
 
 
+def test_refresh_devices_stays_in_scanning_state_while_pending():
+    source = text(WEB / "static" / "js" / "dashboard.js")
+    assert 'busy ? "Scanning..." : "Refresh devices"' in source
+    refresh = source.index("async function refreshDevices")
+    pending = source.index('if (response.status === 202 && data.state === "pending") {', refresh)
+    next_block = source.index("if (!response.ok) {", pending)
+    block = source[pending:next_block]
+    # The device scan runs in the background (202 pending), so the button must
+    # not flip back to "Refresh devices" until a retry gets a real result.
+    assert "setRefreshDevicesBusy(true);" in block
+    assert "setRefreshDevicesBusy(false)" not in block
+    assert "scheduleDeviceNameRetry();" in block
+
+
 def test_status_card_has_freshness_badge():
     source = text(WEB / "templates" / "index.html")
     badge = re.search(r'<span[^>]*id="data-freshness"[^>]*>', source)
