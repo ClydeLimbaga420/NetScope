@@ -16,7 +16,7 @@ the VM is wired/Wi-Fi, and the results for each row.
       code matches the overall status.
 - [x] `NetScope.exe info`, `ping 1.1.1.1`, `dns example.com`, `arp`, `routes`,
       `ports 1.1.1.1 443`, and `mtu 1.1.1.1` all return sensible output.
-- [ ] `python scripts\frozen_smoke.py --exe dist\NetScope.exe` passes.
+- [x] `python scripts\frozen_smoke.py --exe dist\NetScope.exe` passes.
 - [ ] `NETSCOPE_EXE=dist\NetScope.exe pytest tests\test_frozen.py` passes.
 - [ ] Start the exe with an isolated `LOCALAPPDATA`; confirm the
       `%LOCALAPPDATA%\NetScope\logs\netscope.log` file contains structured
