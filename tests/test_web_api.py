@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import types
 import shutil
@@ -10,6 +10,7 @@ import pytest
 import config
 from core.checks.descriptors import CHECK_DESCRIPTORS
 from core.monitoring import MonitorTaskResult, MonitoringService, NetworkCounters
+from core.models import CheckResult, DiagnosticReport, Layer, Status
 from core.runner import CommandResult, FakeRunner, SubprocessRunner
 from fixes.catalog import load_catalog
 from fixes.executor import FixExecutor
@@ -873,8 +874,15 @@ def test_fixes_endpoint_returns_catalog_metadata(client):
         "risk",
         "reboot",
         "detection_only",
+        "friendly",
     }
     assert by_id["ADP-01"]["detection_only"] is False
+    friendly = by_id["ADP-01"]["friendly"]
+    assert friendly["id"] == "ADP-01"
+    assert friendly["title"]
+    assert friendly["problem"]
+    assert friendly["action"]
+    assert friendly["detection_only_notice"]
 
 
 def test_fix_detail_endpoint_returns_procedure(client):
@@ -895,9 +903,46 @@ def test_fix_detail_endpoint_returns_procedure(client):
     assert fix["ladder"][0]["commands"]
     assert fix["rollback_notes"]
     assert "this_device" in fix["if_unresolved"]
+    assert payload["friendly"]["id"] == "IP-09"
+    assert payload["friendly"]["title"]
+    assert payload["glossary"]
 
     missing = c.get("/api/fixes/ZZ-99", headers={"Host": "127.0.0.1:5000"})
     assert missing.status_code == 404
+
+
+def test_current_issue_endpoint_reports_no_report_then_single_issue(client):
+    c, st = client
+    _boot(c, st)
+
+    response = c.get("/api/current-issue", headers={"Host": "127.0.0.1:5000"})
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["status"] == "no_report"
+    assert payload["current_issue"] is None
+
+    st.runtime.catalog = load_catalog()
+    report = DiagnosticReport.create("s", mode="web")
+    report.add(
+        CheckResult(
+            id="NET-PING",
+            layer=Layer.INTERNET,
+            status=Status.FAIL,
+            title="Internet reachability",
+            message="Ping failed.",
+        )
+    )
+    report.finish()
+    st.last_report = report
+    response = c.get("/api/current-issue", headers={"Host": "127.0.0.1:5000"})
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["status"] == "ok"
+    issue = payload["current_issue"]
+    assert issue["id"] == "NET-PING"
+    assert issue["status"] == "fail"
+    assert "fixes" in issue
+    assert isinstance(issue["why_selected"], list)
 
 
 def _boot(c, st):

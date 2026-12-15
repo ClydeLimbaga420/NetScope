@@ -107,7 +107,7 @@
     const run = $("run-engine-diagnosis");
     if (run) {
       run.disabled = busy;
-      setButtonLabel(run, busy ? (label || "Running...") : "Run diagnosis");
+      setButtonLabel(run, busy ? (label || "Checking...") : "Check for problems");
     }
     const cancel = $("engine-cancel-job");
     if (cancel) cancel.disabled = !busy || !state.jobId;
@@ -762,72 +762,114 @@
     target.append(section);
   }
 
+  function friendlyForFix(fix) {
+    if (fix && fix.friendly) return fix.friendly;
+    return {
+      id: fix && fix.id ? String(fix.id) : "",
+      title: (fix && (fix.name || fix.id)) || "Repair",
+      problem: visibleText(fix && fix.symptom) || "This repair can help with a network problem.",
+      action: visibleText(fix && fix.explanation) || "NetScope will follow the saved repair steps after you confirm.",
+      how_it_works: "NetScope follows the saved repair steps and saves a safety copy before making changes.",
+      steps: ["Review what will change.", "Confirm before anything changes.", "Wait for NetScope to finish and check the result."],
+      terms: [],
+      risk_label: String((fix && fix.risk) || "low").toLowerCase() === "high" ? "Use caution" : "Small change",
+      risk_help: "NetScope asks before making changes.",
+      admin_notice: fix && fix.admin ? "NetScope must be running as administrator for this repair." : "No administrator rights are needed.",
+      restart_notice: fix && fix.reboot ? "A restart may be needed after this repair." : "A restart is not expected.",
+      detection_only_notice: fix && fix.detection_only ? "This option explains the problem only. NetScope does not change anything for it." : "Nothing changes until you review and confirm the plan.",
+      detection_only: Boolean(fix && fix.detection_only)
+    };
+  }
+
+  function renderFriendlyTerms(target, terms) {
+    if (!terms || !terms.length) return;
+    const box = element("details", "repair-commands friendly-terms");
+    box.append(element("summary", "", `What these words mean (${terms.length})`));
+    const list = element("div", "repair-term-list");
+    terms.forEach((item) => {
+      const row = element("div", "repair-term");
+      row.append(element("strong", "", item.term), element("p", "muted", item.meaning));
+      list.append(row);
+    });
+    box.append(list);
+    target.append(box);
+  }
+
   function renderRepairProcedure() {
     const target = $("repair-library-detail");
     if (!target) return;
     const entry = state.detail;
     target.replaceChildren();
     if (!entry) {
-      target.append(emptyState("Select a repair", "Pick a repair from the list to see exactly what it changes, how it is verified, and how to roll it back.", ["M21 12a9 9 0 1 1-9-9", "M12 8v4l2.5 2.5"]));
+      target.append(emptyState("Select a repair", "Pick a repair to see what it fixes and what will happen before anything changes.", ["M21 12a9 9 0 1 1-9-9", "M12 8v4l2.5 2.5"]));
       return;
     }
 
+    const friendly = friendlyForFix(entry);
     const header = element("div", "diag-detail-head");
     const title = element("div", "diag-detail-title");
     const tags = element("div", "diag-tags");
-    tags.append(element("span", "step-kind repair", String(entry.risk || "fix").toUpperCase()));
+    tags.append(element("span", "step-kind repair", friendly.risk_label.toUpperCase()));
     if (entry.admin) tags.append(element("span", "admin-tag", "ADMIN"));
-    if (entry.detection_only) tags.append(element("span", "admin-tag", "DETECT ONLY"));
-    title.append(tags, element("h3", "", `${entry.id}: ${entry.name}`));
-    title.append(element("p", "diag-desc", entry.symptom || "Catalog repair"));
+    if (entry.detection_only) tags.append(element("span", "admin-tag", "EXPLANATION ONLY"));
+    title.append(tags, element("h3", "", friendly.title));
+    title.append(element("p", "diag-desc", friendly.problem));
     header.append(title);
     target.append(header);
 
-    const explanation = visibleText(entry.explanation);
-    if (explanation) target.append(element("p", "step-reason", explanation));
-    if (entry.detection_only) {
-      target.append(element("p", "step-reason", "This finding is detection-only. NetScope reports it but does not change the system automatically."));
-    }
-    renderFixFacts(target, entry.admin, entry.risk, entry.reboot);
+    target.append(element("p", "step-reason", friendly.action));
+    target.append(element("p", "step-reason", friendly.how_it_works));
 
-    if (!entry.detection_only) {
+    const facts = element("div", "engine-fix-facts");
+    [[`Risk: ${friendly.risk_label}`, friendly.risk_help], ["Administrator", friendly.admin_notice], ["Restart", friendly.restart_notice]].forEach(([label, note]) => {
+      const fact = element("div", "engine-fix-fact");
+      fact.title = note;
+      fact.append(element("strong", "", label), element("span", "", note));
+      facts.append(fact);
+    });
+    target.append(facts);
+
+    if (friendly.detection_only) {
+      target.append(element("p", "step-reason", friendly.detection_only_notice));
+    } else {
+      listSection(target, "WHAT WILL HAPPEN", friendly.steps);
+      target.append(element("p", "muted", friendly.detection_only_notice));
+    }
+
+    renderFriendlyTerms(target, friendly.terms);
+
+    const technical = element("details", "repair-commands repair-technical");
+    technical.append(element("summary", "", "Technical details (optional)"));
+    technical.append(element("p", "muted", `Repair ID: ${entry.id}${entry.name ? ` ? ${entry.name}` : ""}`));
+    const symptom = visibleText(entry.symptom);
+    if (symptom) technical.append(element("p", "repair-step-desc", symptom));
+    const explanation = visibleText(entry.explanation);
+    if (explanation) technical.append(element("p", "repair-step-desc", explanation));
+    if (!entry.detection_only && (entry.ladder || []).length) {
       const steps = element("div", "repair-section");
-      steps.append(element("p", "diag-command-label", "WHAT IT DOES"));
+      steps.append(element("p", "diag-command-label", "SAVED COMMANDS"));
       (entry.ladder || []).forEach((step, index) => {
         const box = element("div", "repair-step");
         const head = element("div", "repair-step-head");
         head.append(element("span", "repair-step-number", String(index + 1).padStart(2, "0")), element("strong", "", step.name));
         if (step.optional) head.append(element("span", "repair-step-tag", "OPTIONAL"));
-        if (step.risk && String(step.risk).toLowerCase() === "high") head.append(element("span", "repair-step-tag risk", "HIGH RISK"));
-        if (step.requires_second_confirmation) head.append(element("span", "repair-step-tag", "CONFIRM"));
         box.append(head);
         if (step.description) box.append(element("p", "repair-step-desc", step.description));
-        const commands = element("details", "repair-commands");
-        commands.append(element("summary", "", `Exact commands (${(step.commands || []).length})`));
-        (step.commands || []).forEach((command) => commands.append(renderCommand(command)));
-        box.append(commands);
+        (step.commands || []).forEach((command) => box.append(renderCommand(command)));
         steps.append(box);
       });
-      target.append(steps);
+      technical.append(steps);
     }
+    listSection(technical, "ROLLBACK NOTE", [entry.rollback_notes].filter(Boolean));
+    target.append(technical);
 
-    listSection(target, "HOW TO VERIFY", (entry.verify || []).map((id) => `Re-run check ${id}`));
-    listSection(target, "ROLLBACK", [entry.rollback_notes].filter(Boolean));
-    if (entry.rollback && entry.rollback.length) {
-      const rollback = element("details", "repair-commands");
-      rollback.append(element("summary", "", `Rollback commands (${entry.rollback.length})`));
-      entry.rollback.forEach((command) => rollback.append(renderCommand(command)));
-      target.append(rollback);
-    }
     const unresolved = entry.if_unresolved || {};
     listSection(target, "IF THIS DOES NOT HELP", unresolved.this_device || []);
-    listSection(target, "IF THE PROBLEM IS BEYOND THIS DEVICE", unresolved.beyond_device || []);
-    listSection(target, "NEXT CHECKS", unresolved.next_checks || []);
-    listSection(target, "EVIDENCE TO COLLECT", unresolved.evidence_to_collect || []);
+    listSection(target, "WHEN THE PROBLEM IS OUTSIDE THIS PC", unresolved.beyond_device || []);
 
     if (!entry.detection_only) {
       const actions = element("div", "engine-fix-actions");
-      const button = element("button", "step-run engine-fix-button", `Plan ${entry.id}: ${entry.name}`);
+      const button = element("button", "step-run engine-fix-button", "Review this fix");
       button.type = "button";
       button.dataset.fixId = entry.id;
       actions.append(button);
@@ -1051,24 +1093,18 @@
 
   function render() {
     const checks = $("check-steps");
-    if (!checks) return;
     renderLayerStatus();
-    renderRail(checks, state.checks, "check");
-    renderDetail();
+    if (checks) {
+      renderRail(checks, state.checks, "check");
+      renderDetail();
+    }
     const stats = getProgressStats();
     const summary = $("troubleshoot-summary");
     const percent = $("troubleshoot-percent");
     const fill = $("diag-progress-fill");
     if (summary) {
-      if (!stats.total) {
-        summary.textContent = "Loading troubleshooting steps...";
-      } else if (state.busy) {
-        summary.textContent = `${stats.passed} passed • ${stats.failed} failed • ${stats.completed}/${stats.total} checks complete`;
-      } else if (stats.completed === stats.total) {
-        summary.textContent = `${stats.passed} passed • ${stats.failed} failed • diagnosis complete`;
-      } else {
-        summary.textContent = `${stats.passed} passed • ${stats.failed} failed • ${stats.completed}/${stats.total} checks complete`;
-      }
+      if (!stats.total) summary.textContent = "No check has run yet.";
+      else summary.textContent = `${stats.completed}/${stats.total} checks complete`;
     }
     const value = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0;
     if (percent) percent.textContent = `${value}%`;
@@ -1145,56 +1181,66 @@
     });
   }
 
-  async function runDiagnosis() {
+  async function runDiagnosis(options) {
+    const opts = options || {};
     if (state.busy) return;
-    setBusy(true, "Starting diagnosis...");
+    setBusy(true, opts.quiet ? "Checking..." : "Checking your network...");
+    renderCurrentIssue({ status: "running" });
     if (!state.checks.length) {
-      state.checks = [];
+      try {
+        const checksPayload = await api("/api/checks");
+        state.checks = (checksPayload.checks || []).map((c) => ({
+          id: c.id,
+          layer: c.layer,
+          title: c.title,
+          description: c.description || "",
+          status: "pending",
+          pending: true,
+          message: "",
+          cause: null,
+          evidence: {},
+          fix_ids: [],
+        }));
+        state.checksLoaded = true;
+      } catch (_error) {
+        state.checks = [];
+        state.checksLoaded = true;
+      }
+    } else {
+      resetChecksForRun();
+    }
+    if (!state.fixes.length) {
       try {
         const catalog = await api("/api/fixes");
         state.fixes = catalog.fixes || [];
       } catch (_error) {
-        state.fixes = [];
+        state.fixes = state.fixes || [];
       }
-      const checksPayload = await api("/api/checks");
-      const planned = (checksPayload.checks || []).map((c) => ({
-        id: c.id,
-        layer: c.layer,
-        title: c.title,
-        description: c.description || "",
-        status: "pending",
-        pending: true,
-        message: "",
-        cause: null,
-        evidence: {},
-        fix_ids: [],
-      }));
-      state.checks = planned;
-      state.checksLoaded = true;
-    } else {
-      resetChecksForRun();
     }
-    state.fixes = state.fixes || [];
     state.selectedId = null;
     state.report = null;
     state.activeLayers = [...layers];
-    renderLayerStatus();
+    render();
     try {
       const started = await api("/api/diagnose", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       state.jobId = started.job_id;
-      setBusy(true, "Running diagnostics...");
+      setBusy(true, "Checking your network...");
       const job = await followJob(state.jobId);
       if (job.status === "error") throw new Error(job.error || "Diagnosis failed.");
       if (job.status === "cancelled") state.checks.forEach((item) => { if (item.status === "running") item.status = "skip"; });
     } catch (error) {
-      const stage = $("diag-stage");
-      if (stage) {
-        stage.replaceChildren(element("p", "step-reason error", error.message));
+      const target = $("current-issue-card");
+      if (target) {
+        target.replaceChildren();
+        target.append(emptyState("Could not finish the check", error.message || "Try checking again.", ["M12 8v4", "M12 16h.01", "M12 3a9 9 0 1 0 9 9"]));
       }
+      if (!opts.quiet) toast(error.message || "Could not finish the check.", "error");
     } finally {
       state.jobId = null;
       state.activeLayers = [];
       setBusy(false);
+      render();
+      await loadCurrentIssue();
     }
   }
 
@@ -1424,6 +1470,7 @@
         toast("Review the likely causes below.", "error");
         showIsolationQuestion(String(outcome.fix_id || plan.fix_id || ""));
       }
+      await loadCurrentIssue();
     } catch (error) {
       const stage = $("diag-stage");
       if (stage) stage.append(element("p", "step-reason error", error.message));
@@ -1470,11 +1517,10 @@
   async function planFix(fixId) {
     try {
       const plan = await api("/api/fix/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fix_id: fixId }) });
-      if (plan.detection_only) throw new Error("This finding is detection-only and cannot be changed automatically.");
+      if (plan.detection_only) throw new Error("This issue cannot be changed automatically. NetScope can explain it, but it cannot safely fix it for you.");
       makeDialog(plan);
     } catch (error) {
-      const stage = $("diag-stage");
-      if (stage) stage.append(element("p", "step-reason error", error.message));
+      toast(error.message || "Could not prepare this repair.", "error");
     }
   }
 
@@ -1507,6 +1553,131 @@
     } finally {
       state.jobId = null;
       setBusy(false, null, false);
+    }
+  }
+
+  function issueActionLabel(issue) {
+    if (!issue) return "Check for problems";
+    if (issue.status === "running") return "Checking...";
+    if (issue.status === "no_report") return "Check for problems";
+    if (issue.status === "ok" && !issue.current_issue) return "Check again";
+    return "Check for problems";
+  }
+
+  function renderCurrentIssue(payload) {
+    const target = $("current-issue-card");
+    if (!target) return;
+    target.replaceChildren();
+    const issue = payload && payload.current_issue ? payload.current_issue : null;
+    const status = payload && payload.status ? payload.status : "no_report";
+    const isRunning = state.busy;
+
+    if (isRunning) {
+      target.append(emptyState("Checking your network", "Looking for the current problem. This may take a moment.", ["M21 12a9 9 0 1 1-9-9", "M12 7v5l3 2"]));
+      return;
+    }
+
+    if (status === "no_report") {
+      const box = emptyState("No check yet", "Run a check to find out if something needs attention.", ["M12 3v18", "M3 12h18"]);
+      const actions = element("div", "engine-fix-actions");
+      const run = element("button", "btn", "Check for problems");
+      run.type = "button";
+      run.addEventListener("click", () => runDiagnosis());
+      actions.append(run);
+      box.append(actions);
+      target.append(box);
+      return;
+    }
+
+    if (!issue) {
+      const box = emptyState("Everything looks good", payload && payload.message ? payload.message : "No problems found. Your network looks normal.", ["m9 12 2 2 4-4", "M12 3a9 9 0 1 0 9 9"]);
+      const actions = element("div", "engine-fix-actions");
+      const run = element("button", "ghost-button", "Check again");
+      run.type = "button";
+      run.addEventListener("click", () => runDiagnosis());
+      actions.append(run);
+      box.append(actions);
+      target.append(box);
+      return;
+    }
+
+    const fix = (issue.fixes || []).find((entry) => !entry.detection_only) || (issue.fixes || [])[0] || null;
+    const friendly = fix ? friendlyForFix(fix) : null;
+    const head = element("div", "diag-detail-head");
+    const title = element("div", "diag-detail-title");
+    const tags = element("div", "diag-tags");
+    tags.append(element("span", `step-status ${statusClass(issue.status)}`, issue.needs_attention ? "Needs attention" : "Warning"));
+    tags.append(element("span", "step-kind check", issue.layer_label || "Network"));
+    title.append(tags, element("h3", "", (friendly && friendly.title) || issue.title || "Current problem"));
+    title.append(element("p", "diag-desc", (friendly && friendly.problem) || issue.message || "A network problem needs attention."));
+    head.append(title);
+    target.append(head);
+
+    target.append(element("p", "step-reason", (friendly && friendly.action) || issue.cause || "A repair is available for this problem."));
+    if (friendly && friendly.how_it_works) target.append(element("p", "muted", friendly.how_it_works));
+
+    if (friendly) {
+      const facts = element("div", "engine-fix-facts");
+      [[`Risk: ${friendly.risk_label}`, friendly.risk_help], ["Administrator", friendly.admin_notice], ["Restart", friendly.restart_notice]].forEach(([label, note]) => {
+        const fact = element("div", "engine-fix-fact");
+        fact.title = note;
+        fact.append(element("strong", "", label), element("span", "", note));
+        facts.append(fact);
+      });
+      target.append(facts);
+    }
+
+    const actions = element("div", "engine-fix-actions");
+    if (fix && !fix.detection_only) {
+      const primary = element("button", "step-run engine-fix-button", "Review this fix");
+      primary.type = "button";
+      primary.dataset.fixId = fix.id;
+      actions.append(primary);
+    } else if (fix) {
+      const explain = element("button", "ghost-button", "See explanation");
+      explain.type = "button";
+      explain.dataset.procedureId = fix.id;
+      actions.append(explain);
+      target.append(element("p", "muted", (friendly && friendly.detection_only_notice) || "This issue needs manual attention."));
+    } else {
+      target.append(element("p", "muted", "No automatic repair is available for this problem yet. Check the details below."));
+    }
+    const recheck = element("button", "ghost-button", "Check again");
+    recheck.type = "button";
+    recheck.addEventListener("click", () => runDiagnosis());
+    actions.append(recheck);
+    if (issue.why_selected && issue.why_selected.length) {
+      const why = element("details", "repair-commands");
+      why.append(element("summary", "", "Why this was shown"));
+      const list = element("ul", "repair-list-points");
+      issue.why_selected.forEach((reason) => list.append(element("li", "", reason)));
+      why.append(list);
+      target.append(why);
+    }
+    if (issue.evidence && Object.keys(issue.evidence).length) {
+      const ev = element("details", "repair-commands");
+      ev.append(element("summary", "", "What NetScope found"));
+      ev.append(element("pre", "engine-evidence", JSON.stringify(issue.evidence, null, 2)));
+      target.append(ev);
+    }
+    target.append(actions);
+  }
+
+  async function loadCurrentIssue(options) {
+    const opts = options || {};
+    const target = $("current-issue-card");
+    if (!target) return null;
+    if (opts.showLoading) renderCurrentIssue({ status: "running" });
+    try {
+      const payload = await api("/api/current-issue");
+      state.currentIssue = payload;
+      state.currentIssueStatus = payload.status || "ok";
+      renderCurrentIssue(payload);
+      return payload;
+    } catch (error) {
+      target.replaceChildren();
+      target.append(emptyState("Could not load the current problem", error.message || "Try checking again.", ["M12 8v4", "M12 16h.01", "M12 3a9 9 0 1 0 9 9"]));
+      return null;
     }
   }
 
@@ -1808,15 +1979,31 @@
     const stage = $("diag-stage");
     const gateway = $("auto-configure-gateway");
     const run = $("run-engine-diagnosis");
-    if (!run || !checks || !stage) return;
     addCancelControl();
     loadAdminStatus();
-    loadChecks();
     loadCatalog();
-    run.addEventListener("click", (event) => {
+    loadCurrentIssue();
+    const currentIssue = $("current-issue-card");
+    if (run) run.addEventListener("click", (event) => {
       event.preventDefault();
       runDiagnosis();
     });
+    if (currentIssue) {
+      currentIssue.addEventListener("click", (event) => {
+        const fixButton = event.target.closest(".engine-fix-button");
+        if (fixButton && fixButton.dataset.fixId) {
+          event.preventDefault();
+          planFix(fixButton.dataset.fixId);
+          return;
+        }
+        const procButton = event.target.closest(".engine-proc-button");
+        if (procButton && procButton.dataset.procedureId) {
+          event.preventDefault();
+          selectProcedure(procButton.dataset.procedureId);
+        }
+      });
+    }
+    if (!checks || !stage) return;
     if (gateway) gateway.addEventListener("click", (event) => {
       event.preventDefault();
       configureGateway();

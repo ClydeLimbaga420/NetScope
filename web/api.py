@@ -21,8 +21,11 @@ from cli.render import render_report_text
 from cli.utilities import UtilityRunner
 from core.info import build_info
 from core.logging_config import LOG_FILE_NAME, clear_logs
+from core.models import DiagnosticReport
+from core.triage import current_issue_payload
 from fixes.catalog import CatalogError, load_catalog
 from fixes.executor import FixExecutor
+from fixes.friendly import GLOSSARY, friendly_repair
 from fixes.gateway_config import auto_configure_gateway
 from fixes.if_unresolved import build_unresolved_sections, unresolved_section
 from cli.launch import gui_relaunch_argv
@@ -79,6 +82,40 @@ def _json_body() -> dict[str, Any]:
 def _monitoring_failure(st, event: str, code: str, message: str):  # type: ignore[no-untyped-def]
     st.logger.error(event, source="web", error=message)
     return _err(code, message, 500)
+
+
+def _fix_summaries(st):  # type: ignore[no-untyped-def]
+    entries = getattr(getattr(st, "runtime", None), "catalog", None)
+    entries = getattr(entries, "entries", ()) if entries is not None else ()
+    return [
+        {
+            "id": entry.id,
+            "name": entry.name,
+            "symptom": entry.symptom,
+            "explanation": entry.explanation,
+            "admin": entry.admin,
+            "risk": entry.risk,
+            "reboot": entry.reboot,
+            "detection_only": entry.detection_only,
+            "friendly": friendly_repair(entry),
+        }
+        for entry in entries
+    ]
+
+
+def _remember_verification_report(st, outcome):  # type: ignore[no-untyped-def]
+    if not isinstance(outcome, dict) or outcome.get("dry_run"):
+        return
+    verification = outcome.get("verification")
+    if not isinstance(verification, dict):
+        return
+    report = verification.get("report")
+    if not isinstance(report, dict) or not report.get("results"):
+        return
+    try:
+        st.last_report = DiagnosticReport.from_dict(report)
+    except (KeyError, TypeError, ValueError):
+        return
 
 
 @api_bp.get("/status")
@@ -202,23 +239,19 @@ def api_findings():  # type: ignore[no-untyped-def]
     return jsonify({"report": report.to_dict(include_snapshot=False), "findings": findings})
 
 
+@api_bp.get("/current-issue")
+def api_current_issue():  # type: ignore[no-untyped-def]
+    st = _state()
+    payload = current_issue_payload(
+        getattr(st, "last_report", None),
+        fixes=_fix_summaries(st),
+    )
+    return jsonify(payload)
+
+
 @api_bp.get("/fixes")
 def api_fixes():  # type: ignore[no-untyped-def]
-    st = _state()
-    entries = getattr(st.runtime.catalog, "entries", ())
-    fixes = [
-        {
-            "id": entry.id,
-            "name": entry.name,
-            "symptom": entry.symptom,
-            "explanation": entry.explanation,
-            "admin": entry.admin,
-            "risk": entry.risk,
-            "reboot": entry.reboot,
-            "detection_only": entry.detection_only,
-        }
-        for entry in entries
-    ]
+    fixes = _fix_summaries(_state())
     fixes.sort(key=lambda item: item["id"])
     return jsonify({"fixes": fixes})
 
@@ -230,7 +263,12 @@ def api_fix_detail(fix_id: str):  # type: ignore[no-untyped-def]
     entry = catalog.get(fix_id) if catalog is not None else None
     if entry is None:
         return _err("unknown_fix", f"Unknown fix id: {fix_id}", 404)
-    return jsonify({"fix": entry.to_dict(), "admin": bool(is_admin())})
+    return jsonify({
+        "fix": entry.to_dict(),
+        "friendly": friendly_repair(entry),
+        "glossary": list(GLOSSARY),
+        "admin": bool(is_admin()),
+    })
 
 
 @api_bp.get("/info")
@@ -587,6 +625,7 @@ def api_fix_plan():  # type: ignore[no-untyped-def]
             "snapshot_plan": entry.snapshot,
             "explanation": entry.explanation,
             "detection_only": entry.detection_only,
+            "friendly": friendly_repair(entry),
         }
     )
 
@@ -612,6 +651,7 @@ def api_gateway_configure():  # type: ignore[no-untyped-def]
             )
             if result.outcome is not None:
                 st.logger.fix_applied(result.fix_id, status=result.status, source="web", auto=True)
+                _remember_verification_report(st, result.outcome)
             return result.to_dict()
         finally:
             st.jobs.mark_fix_finished(job.id)
@@ -662,7 +702,9 @@ def api_fix_execute():  # type: ignore[no-untyped-def]
                 progress=report,
             )
             st.logger.fix_applied(entry.id, status=outcome.status, source="web", dry_run=dry_run)
-            return outcome.to_dict()
+            payload = outcome.to_dict()
+            _remember_verification_report(st, payload)
+            return payload
         finally:
             st.jobs.mark_fix_finished(job.id)
 

@@ -174,6 +174,20 @@ class DiagnosticReport:
             return 1
         return 0
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "DiagnosticReport":
+        report = cls(
+            session_id=str(data.get("session_id") or new_session_id()),
+            started_at=str(data.get("started_at") or utc_now()),
+            finished_at=data.get("finished_at"),
+            mode=str(data.get("mode") or "cli"),
+            snapshot=dict(data.get("snapshot") or {}),
+        )
+        for item in data.get("results", []):
+            if isinstance(item, dict):
+                report.add(CheckResult.from_dict(item))
+        return report
+
     def to_dict(self, *, include_snapshot: bool = True) -> dict[str, Any]:
         failing = self.first_failing_layer
         payload = {

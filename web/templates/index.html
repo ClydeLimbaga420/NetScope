@@ -452,8 +452,7 @@
                     <h2>Network Troubleshooting</h2>
 
                     <p class="muted">
-                        Follow the checks, then apply a repair when a
-                        step fails. No terminal required.
+                        We check your network and show one real problem at a time, with a simple fix.
                     </p>
                 </div>
 
@@ -471,14 +470,14 @@
                              stroke-linejoin="round" aria-hidden="true">
                             <path d="M5 3l14 9-14 9V3z"></path>
                         </svg>
-                        <span class="btn-label">Run diagnosis</span>
+                        <span class="btn-label">Check for problems</span>
                     </button>
 
                     <button
                         id="auto-configure-gateway"
                         class="ghost-button"
                         type="button"
-                        title="Detect this network's router and add it as the default gateway immediately">
+                        title="Detect this network's router and add it as the default gateway">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                              stroke-width="1.8" stroke-linecap="round"
                              stroke-linejoin="round" aria-hidden="true">
@@ -493,65 +492,70 @@
 
             </div>
 
-            <div class="diag-progress">
-
-                <div class="diag-progress-head">
-
-                    <span
-                        class="diag-progress-label"
-                        id="troubleshoot-summary">
-                        Loading troubleshooting steps...
-                    </span>
-
-                    <span
-                        class="diag-progress-value"
-                        id="troubleshoot-percent">
-                        0%
-                    </span>
-
-                </div>
-
-                <div class="diag-progress-track">
-                    <span
-                        class="diag-progress-fill"
-                        id="diag-progress-fill">
-                    </span>
-                </div>
-
+            <div id="current-issue-card" class="current-issue-card">
+                <p class="muted">Checking for the current problem...</p>
             </div>
 
-            <div class="diag-layout">
+            <details id="troubleshoot-details" class="note troubleshoot-details">
+                <summary>Show check details</summary>
 
-                <aside class="diag-rail">
+                <div class="diag-progress">
 
-                    <div class="diag-group">
+                    <div class="diag-progress-head">
 
-                        <p class="diag-group-label">
-                            DIAGNOSTIC CHECKS
-                        </p>
+                        <span
+                            class="diag-progress-label"
+                            id="troubleshoot-summary">
+                            No check has run yet.
+                        </span>
 
-                        <div class="diag-items" id="check-steps">
-                            <p class="muted">Loading checks...</p>
-                        </div>
+                        <span
+                            class="diag-progress-value"
+                            id="troubleshoot-percent">
+                            0%
+                        </span>
 
                     </div>
 
-                </aside>
+                    <div class="diag-progress-track">
+                        <span
+                            class="diag-progress-fill"
+                            id="diag-progress-fill">
+                        </span>
+                    </div>
 
-                <div class="diag-stage" id="diag-stage">
-                    <p class="muted">Loading step details...</p>
                 </div>
 
-            </div>
+                <div class="diag-layout">
+
+                    <aside class="diag-rail">
+
+                        <div class="diag-group">
+
+                            <p class="diag-group-label">
+                                CHECK DETAILS
+                            </p>
+
+                            <div class="diag-items" id="check-steps">
+                                <p class="muted">Run a check to see details.</p>
+                            </div>
+
+                        </div>
+
+                    </aside>
+
+                    <div class="diag-stage" id="diag-stage">
+                        <p class="muted">Select a check to see details.</p>
+                    </div>
+
+                </div>
+            </details>
 
             <details class="note">
                 <summary>Safety notes</summary>
                 <p class="note">
-                    Checks are read-only. Repairs live in the Repair Library;
-                    they change Windows network settings and always ask for
-                    confirmation first. Winsock and TCP/IP resets need
-                    administrator rights and a restart. Only predefined
-                    commands are ever run.
+                    Checks are read-only. Repairs change Windows network settings only after you review and confirm them.
+                    Some repairs need administrator rights or a restart. NetScope only runs built-in repair commands.
                 </p>
             </details>
 

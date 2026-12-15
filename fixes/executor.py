@@ -650,6 +650,7 @@ class FixExecutor:
             "resolved": resolved,
             "matches": [result.to_dict() for result in matches],
             "evidence": evidence,
+            "report": report.to_dict(include_snapshot=False),
         }
 
     def _ask_isolation(self, isolation: IsolationFunc | None) -> bool | None:
