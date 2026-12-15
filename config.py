@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "NetScope"
-APP_VERSION = "0.6.0"
+APP_VERSION = "1.0.0"
 
 PING_TIMEOUT_SECONDS = 1
 
